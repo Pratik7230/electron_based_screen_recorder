@@ -1,0 +1,34 @@
+/* Buttons (.ghost, .toggle, .segmented), header and .toast come from App.css. */
+.settings { display: flex; flex-direction: column; height: 100%; }
+.settings .title { display: flex; align-items: center; gap: 16px; }
+.settings-body { flex: 1; overflow-y: auto; padding: 24px; }
+.settings-inner { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+.settings h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #8b90a0; margin: 0 0 8px 4px; }
+
+.card { background: #181b22; border: 1px solid #23262e; border-radius: 10px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 14px 16px; }
+.row + .row { border-top: 1px solid #23262e; }
+.row-text { min-width: 0; }
+.row-title { font-size: 14px; }
+.row-hint { font-size: 12px; color: #8b90a0; margin-top: 3px; }
+.row-control { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
+.row.stack { flex-direction: column; align-items: stretch; gap: 10px; }
+.row.stack .row-control { flex-shrink: 1; }
+
+.switch { position: relative; width: 40px; height: 22px; padding: 0; border-radius: 11px; border: 1px solid #343946; background: #2c303a; }
+.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #c9ccd4; transition: transform .15s; }
+.switch.on { background: #4f8cff; border-color: #4f8cff; }
+.switch.on::after { transform: translateX(18px); background: #fff; }
+
+.path { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid #23262e; border-radius: 8px; background: #0f1115; font-family: Consolas, monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.name-field { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.text-input { width: 100%; padding: 8px 12px; border: 1px solid #2c303a; border-radius: 8px; background: #0f1115; color: inherit; font: inherit; }
+.text-input:focus { outline: none; border-color: #4f8cff; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: #8b90a0; }
+.chip { padding: 3px 8px; border: 1px solid #2c303a; border-radius: 6px; background: #1b1e26; font-family: Consolas, monospace; font-size: 12px; }
+.chip:hover { border-color: #4f8cff; }
+.preview { font-size: 12px; color: #8b90a0; overflow-wrap: anywhere; }
+.preview strong { color: #e6e8ee; font-weight: 500; }
+
+.settings-actions { display: flex; justify-content: flex-end; }

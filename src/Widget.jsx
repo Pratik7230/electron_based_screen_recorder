@@ -13,7 +13,7 @@ export default function Widget() {
   if (state.phase === 'countdown') {
     return (
       <div className="widget">
-        <div className="count">{state.count}</div>
+        <div className="count">{state.count > 0 ? state.count : '…'}</div>
         <div className="label">Recording starts…</div>
         <button className="wbtn" onClick={() => act('cancel')} title="Cancel">
           <X size={16} />

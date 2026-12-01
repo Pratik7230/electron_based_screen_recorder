@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, desktopCapturer, session, dialog, shell, screen } = require('electron')
 const path = require('path')
 const fs = require('fs/promises')
+const settings = require('./settings.cjs')
 
 const isDev = !app.isPackaged
 let mainWindow = null
@@ -75,7 +76,44 @@ function closeWidget() {
   widget = null
 }
 
-app.whenReady().then(() => {
+const SAVE_FILTERS = {
+  mp4: { name: 'MP4 video', extensions: ['mp4'] },
+  webm: { name: 'WebM video', extensions: ['webm'] },
+}
+
+// A file name (without extension) that Windows accepts.
+function safeName(name) {
+  const cleaned = String(name ?? '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '-')
+    .trim()
+    .replace(/[. ]+$/, '')
+    .slice(0, 150)
+  if (!cleaned) return 'Recording'
+  return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(cleaned) ? `${cleaned}_` : cleaned
+}
+
+// Writes without overwriting: "name.mp4", then "name (2).mp4", "name (3).mp4", ...
+async function writeUnique(folder, base, ext, data) {
+  await fs.mkdir(folder, { recursive: true })
+  for (let i = 1; i < 1000; i++) {
+    const filePath = path.join(folder, i === 1 ? `${base}.${ext}` : `${base} (${i}).${ext}`)
+    try {
+      await fs.writeFile(filePath, data, { flag: 'wx' })
+      return filePath
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e
+    }
+  }
+  throw new Error(`Too many files named "${base}" in ${folder}`)
+}
+
+// Settings as the renderer sees them, plus the resolved save folder for display.
+const settingsView = () => ({ ...settings.get(), saveFolderPath: settings.saveFolder() })
+
+app.whenReady().then(async () => {
+  await settings.load()
+
   // Lets the renderer call getDisplayMedia() with the source chosen in our own UI,
   // and captures system audio (WASAPI loopback) on Windows.
   session.defaultSession.setDisplayMediaRequestHandler(
@@ -109,7 +147,7 @@ app.whenReady().then(() => {
 
   // Widget: show it (and minimize the main window), or close it (and restore the main window)
   ipcMain.handle('show-widget', () => {
-    widgetState = { phase: 'countdown', elapsed: 0, count: 5 }
+    widgetState = { phase: 'countdown', elapsed: 0, count: settings.get().countdown }
     createWidget()
     mainWindow?.minimize()
   })
@@ -134,25 +172,63 @@ app.whenReady().then(() => {
     mainWindow?.webContents.send('widget-action', action)
   })
 
-  const SAVE_FILTERS = {
-    mp4: { name: 'MP4 video', extensions: ['mp4'] },
-    webm: { name: 'WebM video', extensions: ['webm'] },
-  }
-
-  ipcMain.handle('save-recording', async (_e, arrayBuffer, format) => {
+  // { format: 'mp4' | 'webm', name: file name without extension }
+  ipcMain.handle('save-recording', async (_e, arrayBuffer, { format, name } = {}) => {
     const filter = SAVE_FILTERS[format] ?? SAVE_FILTERS.webm
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+    const ext = filter.extensions[0]
+    const base = safeName(name)
+    const folder = settings.saveFolder()
+    const data = Buffer.from(arrayBuffer)
+
+    let autoSaveFailed = false
+    if (settings.get().autoSave) {
+      try {
+        return await writeUnique(folder, base, ext, data)
+      } catch (e) {
+        // Don't lose the recording: fall back to asking where to save it.
+        console.error('Autosave failed:', e)
+        autoSaveFailed = true
+      }
+    }
+
     const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
-      title: 'Save recording',
-      defaultPath: path.join(app.getPath('videos'), `recording-${stamp}.${filter.extensions[0]}`),
+      title: autoSaveFailed ? `Couldn't save to ${folder}. Choose another place` : 'Save recording',
+      defaultPath: path.join(folder, `${base}.${ext}`),
       filters: [filter],
     })
     if (canceled || !filePath) return null
-    await fs.writeFile(filePath, Buffer.from(arrayBuffer))
+    await fs.writeFile(filePath, data)
     return filePath
   })
 
   ipcMain.handle('show-in-folder', (_e, filePath) => shell.showItemInFolder(filePath))
+
+  ipcMain.handle('get-settings', () => settingsView())
+  ipcMain.handle('set-settings', (_e, patch) => {
+    settings.update(patch)
+    return settingsView()
+  })
+  ipcMain.handle('reset-settings', () => {
+    settings.reset()
+    return settingsView()
+  })
+
+  ipcMain.handle('choose-save-folder', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose where recordings are saved',
+      defaultPath: settings.saveFolder(),
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    if (!canceled && filePaths[0]) settings.update({ saveFolder: filePaths[0] })
+    return settingsView()
+  })
+
+  ipcMain.handle('open-save-folder', async () => {
+    const folder = settings.saveFolder()
+    await fs.mkdir(folder, { recursive: true })
+    const error = await shell.openPath(folder)
+    if (error) throw new Error(error)
+  })
 
   createMainWindow()
 })

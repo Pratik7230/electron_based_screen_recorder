@@ -9,8 +9,15 @@ const subscribe = (channel) => (cb) => {
 contextBridge.exposeInMainWorld('recorder', {
   getSources: () => ipcRenderer.invoke('get-sources'),
   selectSource: (id) => ipcRenderer.invoke('select-source', id),
-  saveRecording: (buffer, format) => ipcRenderer.invoke('save-recording', buffer, format),
+  saveRecording: (buffer, options) => ipcRenderer.invoke('save-recording', buffer, options),
   showInFolder: (filePath) => ipcRenderer.invoke('show-in-folder', filePath),
+
+  // settings
+  getSettings: () => ipcRenderer.invoke('get-settings'),
+  setSettings: (patch) => ipcRenderer.invoke('set-settings', patch),
+  resetSettings: () => ipcRenderer.invoke('reset-settings'),
+  chooseSaveFolder: () => ipcRenderer.invoke('choose-save-folder'),
+  openSaveFolder: () => ipcRenderer.invoke('open-save-folder'),
 
   // floating widget
   showWidget: () => ipcRenderer.invoke('show-widget'),

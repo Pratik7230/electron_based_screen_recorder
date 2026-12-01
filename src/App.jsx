@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
-  AppWindow, Circle, FolderOpen, Mic, MicOff, Monitor, Pause, Play, RefreshCw, Square, Volume2, VolumeX,
+  AppWindow, Circle, FolderOpen, Mic, MicOff, Monitor, Pause, Play, RefreshCw,
+  Settings as SettingsIcon, Square, Volume2, VolumeX,
 } from 'lucide-react'
 import { fmt } from './format'
+import { QUALITY_BITRATES, buildFileName, useSettings } from './settings'
 import './App.css'
 
-const COUNTDOWN_SECONDS = 5
 const CANCELLED = Symbol('cancelled')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -21,13 +23,12 @@ function pickMimeType(format) {
 }
 
 export default function App() {
+  const navigate = useNavigate()
+  const { settings, update } = useSettings()
   const [sources, setSources] = useState([])
   const [selectedId, setSelectedId] = useState(null)
-  const [systemAudio, setSystemAudio] = useState(true)
-  const [micOn, setMicOn] = useState(false)
-  const [format, setFormat] = useState('mp4') // mp4 | webm
   const [status, setStatus] = useState('idle') // idle | countdown | recording | paused
-  const [count, setCount] = useState(COUNTDOWN_SECONDS)
+  const [count, setCount] = useState(0)
   const [elapsed, setElapsed] = useState(0)
   const [savedPath, setSavedPath] = useState(null)
   const [error, setError] = useState(null)
@@ -75,26 +76,28 @@ export default function App() {
   }
 
   const start = async () => {
+    const s = settings
+    const sourceName = sources.find((src) => src.id === selectedId)?.name ?? 'Screen'
     setError(null)
     setSavedPath(null)
     cancelRef.current = false
-    setCount(COUNTDOWN_SECONDS)
+    setCount(s.countdown)
     setStatus('countdown')
     try {
       await window.recorder.selectSource(selectedId)
       await window.recorder.showWidget() // minimizes this window, shows the floating widget
 
-      for (let i = COUNTDOWN_SECONDS; i > 0; i--) {
+      for (let i = s.countdown; i > 0; i--) {
         setCount(i)
         await sleep(1000)
         if (cancelRef.current) throw CANCELLED
       }
 
       const display = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: 30 },
-        audio: systemAudio,
+        video: { frameRate: s.frameRate },
+        audio: s.systemAudio,
       })
-      const mic = micOn ? await navigator.mediaDevices.getUserMedia({ audio: true }) : null
+      const mic = s.microphone ? await navigator.mediaDevices.getUserMedia({ audio: true }) : null
       streamsRef.current = [display, mic].filter(Boolean)
 
       // Mix system audio + microphone into a single track.
@@ -109,10 +112,11 @@ export default function App() {
       }
 
       const recorder = new MediaRecorder(new MediaStream(tracks), {
-        mimeType: pickMimeType(format),
-        videoBitsPerSecond: 8_000_000,
+        mimeType: pickMimeType(s.format),
+        videoBitsPerSecond: QUALITY_BITRATES[s.quality],
       })
       const container = recorder.mimeType.startsWith('video/mp4') ? 'mp4' : 'webm'
+      const startedAt = new Date()
       chunksRef.current = []
       recorder.ondataavailable = (e) => e.data.size && chunksRef.current.push(e.data)
       recorder.onstop = async () => {
@@ -122,7 +126,8 @@ export default function App() {
         await window.recorder.hideWidget() // closes widget, restores this window
         setStatus('idle')
         try {
-          setSavedPath(await window.recorder.saveRecording(await blob.arrayBuffer(), container))
+          const name = buildFileName(s.fileName, { date: startedAt, source: sourceName })
+          setSavedPath(await window.recorder.saveRecording(await blob.arrayBuffer(), { format: container, name }))
         } catch (e) {
           setError(e.message)
         }
@@ -157,15 +162,22 @@ export default function App() {
   })
   useEffect(() => window.recorder.onWidgetAction((a) => handlersRef.current[a]?.()), [])
 
+  if (!settings) return null
+
   const idle = status === 'idle'
 
   return (
     <div className="app">
       <header>
         <h1>Screen Recorder</h1>
-        <button className="ghost" onClick={refreshSources} disabled={!idle} title="Refresh sources">
-          <RefreshCw size={16} /> Refresh
-        </button>
+        <div className="controls">
+          <button className="ghost" onClick={refreshSources} disabled={!idle} title="Refresh sources">
+            <RefreshCw size={16} /> Refresh
+          </button>
+          <button className="ghost" onClick={() => navigate('/settings')} disabled={!idle} title="Settings">
+            <SettingsIcon size={16} /> Settings
+          </button>
+        </div>
       </header>
 
       <main className="grid">
@@ -184,19 +196,27 @@ export default function App() {
 
       <footer>
         <div className="toggles">
-          <button className={`toggle ${systemAudio ? 'on' : ''}`} onClick={() => setSystemAudio((v) => !v)} disabled={!idle}>
-            {systemAudio ? <Volume2 size={16} /> : <VolumeX size={16} />} System audio
+          <button
+            className={`toggle ${settings.systemAudio ? 'on' : ''}`}
+            onClick={() => update({ systemAudio: !settings.systemAudio })}
+            disabled={!idle}
+          >
+            {settings.systemAudio ? <Volume2 size={16} /> : <VolumeX size={16} />} System audio
           </button>
-          <button className={`toggle ${micOn ? 'on' : ''}`} onClick={() => setMicOn((v) => !v)} disabled={!idle}>
-            {micOn ? <Mic size={16} /> : <MicOff size={16} />} Microphone
+          <button
+            className={`toggle ${settings.microphone ? 'on' : ''}`}
+            onClick={() => update({ microphone: !settings.microphone })}
+            disabled={!idle}
+          >
+            {settings.microphone ? <Mic size={16} /> : <MicOff size={16} />} Microphone
           </button>
           <div className="segmented" role="group" aria-label="Video format">
             {[['mp4', 'MP4'], ['webm', 'WebM']].map(([f, label]) => (
               <button
                 key={f}
-                className={`toggle ${format === f ? 'on' : ''}`}
-                aria-pressed={format === f}
-                onClick={() => setFormat(f)}
+                className={`toggle ${settings.format === f ? 'on' : ''}`}
+                aria-pressed={settings.format === f}
+                onClick={() => update({ format: f })}
                 disabled={!idle}
               >
                 {label}
