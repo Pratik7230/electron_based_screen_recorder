@@ -11,6 +11,11 @@ footer { display: flex; align-items: center; justify-content: space-between; pad
 .toggles, .controls { display: flex; gap: 8px; align-items: center; }
 .toggle, .ghost, .record, .stop { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 8px; border: 1px solid #2c303a; background: #1b1e26; }
 .toggle.on { border-color: #4f8cff; color: #8db4ff; }
+.segmented { display: inline-flex; }
+.segmented .toggle { border-radius: 0; }
+.segmented .toggle:first-child { border-radius: 8px 0 0 8px; }
+.segmented .toggle:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.segmented .toggle.on { position: relative; } /* keep the highlighted border on top */
 .record { background: #e5484d; border-color: #e5484d; font-weight: 600; padding: 10px 20px; }
 .stop { background: #2c303a; font-weight: 600; }
 .timer { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 600; }

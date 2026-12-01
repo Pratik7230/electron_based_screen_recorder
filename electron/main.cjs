@@ -134,12 +134,18 @@ app.whenReady().then(() => {
     mainWindow?.webContents.send('widget-action', action)
   })
 
-  ipcMain.handle('save-recording', async (_e, arrayBuffer) => {
+  const SAVE_FILTERS = {
+    mp4: { name: 'MP4 video', extensions: ['mp4'] },
+    webm: { name: 'WebM video', extensions: ['webm'] },
+  }
+
+  ipcMain.handle('save-recording', async (_e, arrayBuffer, format) => {
+    const filter = SAVE_FILTERS[format] ?? SAVE_FILTERS.webm
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
     const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
       title: 'Save recording',
-      defaultPath: path.join(app.getPath('videos'), `recording-${stamp}.webm`),
-      filters: [{ name: 'WebM video', extensions: ['webm'] }],
+      defaultPath: path.join(app.getPath('videos'), `recording-${stamp}.${filter.extensions[0]}`),
+      filters: [filter],
     })
     if (canceled || !filePath) return null
     await fs.writeFile(filePath, Buffer.from(arrayBuffer))

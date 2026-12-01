@@ -9,7 +9,7 @@ const subscribe = (channel) => (cb) => {
 contextBridge.exposeInMainWorld('recorder', {
   getSources: () => ipcRenderer.invoke('get-sources'),
   selectSource: (id) => ipcRenderer.invoke('select-source', id),
-  saveRecording: (buffer) => ipcRenderer.invoke('save-recording', buffer),
+  saveRecording: (buffer, format) => ipcRenderer.invoke('save-recording', buffer, format),
   showInFolder: (filePath) => ipcRenderer.invoke('show-in-folder', filePath),
 
   // floating widget

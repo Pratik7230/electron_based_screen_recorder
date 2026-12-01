@@ -9,8 +9,14 @@ const COUNTDOWN_SECONDS = 5
 const CANCELLED = Symbol('cancelled')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-function pickMimeType() {
-  const options = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+const MIME_TYPES = {
+  mp4: ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4'], // H.264 + AAC
+  webm: ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'],
+}
+
+// MP4 falls back to WebM if this build can't record MP4.
+function pickMimeType(format) {
+  const options = format === 'mp4' ? [...MIME_TYPES.mp4, ...MIME_TYPES.webm] : MIME_TYPES.webm
   return options.find((t) => MediaRecorder.isTypeSupported(t))
 }
 
@@ -19,6 +25,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState(null)
   const [systemAudio, setSystemAudio] = useState(true)
   const [micOn, setMicOn] = useState(false)
+  const [format, setFormat] = useState('mp4') // mp4 | webm
   const [status, setStatus] = useState('idle') // idle | countdown | recording | paused
   const [count, setCount] = useState(COUNTDOWN_SECONDS)
   const [elapsed, setElapsed] = useState(0)
@@ -102,19 +109,20 @@ export default function App() {
       }
 
       const recorder = new MediaRecorder(new MediaStream(tracks), {
-        mimeType: pickMimeType(),
+        mimeType: pickMimeType(format),
         videoBitsPerSecond: 8_000_000,
       })
+      const container = recorder.mimeType.startsWith('video/mp4') ? 'mp4' : 'webm'
       chunksRef.current = []
       recorder.ondataavailable = (e) => e.data.size && chunksRef.current.push(e.data)
       recorder.onstop = async () => {
         recorderRef.current = null
-        const blob = new Blob(chunksRef.current, { type: 'video/webm' })
+        const blob = new Blob(chunksRef.current, { type: `video/${container}` })
         cleanup()
         await window.recorder.hideWidget() // closes widget, restores this window
         setStatus('idle')
         try {
-          setSavedPath(await window.recorder.saveRecording(await blob.arrayBuffer()))
+          setSavedPath(await window.recorder.saveRecording(await blob.arrayBuffer(), container))
         } catch (e) {
           setError(e.message)
         }
@@ -182,6 +190,19 @@ export default function App() {
           <button className={`toggle ${micOn ? 'on' : ''}`} onClick={() => setMicOn((v) => !v)} disabled={!idle}>
             {micOn ? <Mic size={16} /> : <MicOff size={16} />} Microphone
           </button>
+          <div className="segmented" role="group" aria-label="Video format">
+            {[['mp4', 'MP4'], ['webm', 'WebM']].map(([f, label]) => (
+              <button
+                key={f}
+                className={`toggle ${format === f ? 'on' : ''}`}
+                aria-pressed={format === f}
+                onClick={() => setFormat(f)}
+                disabled={!idle}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="timer">
